@@ -18,8 +18,8 @@ import { BadgeWatcher } from "@/components/ascend/BadgeWatcher";
 import { SyncWatcher } from "@/components/ascend/SyncWatcher";
 import { AccountChip } from "@/components/ascend/AccountChip";
 import { hydrateLocalStore } from "@/lib/ascend/local-store";
-import { getAuthSessionUser, useReminders } from "@/lib/ascend/queries";
-import { runReminderTick } from "@/lib/ascend/notifications";
+import { getAuthSessionUser, useReminders, useTasks } from "@/lib/ascend/queries";
+import { runDueReminderTick, runReminderTick } from "@/lib/ascend/notifications";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { PageLoading } from "@/components/ascend/PageLoading";
 
@@ -69,15 +69,22 @@ function isActive(pathname: string, to: string) {
 
 function ReminderTicker() {
   const { data: reminders = [] } = useReminders();
+  const { data: tasks = [] } = useTasks();
   const remindersRef = useRef(reminders);
   remindersRef.current = reminders;
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
 
   useEffect(() => {
-    runReminderTick(remindersRef.current);
-    const id = window.setInterval(() => runReminderTick(remindersRef.current), 15_000);
+    const tick = () => {
+      runReminderTick(remindersRef.current);
+      runDueReminderTick(tasksRef.current);
+    };
+    tick();
+    const id = window.setInterval(tick, 15_000);
 
     const onWake = () => {
-      runReminderTick(remindersRef.current);
+      tick();
     };
 
     document.addEventListener("visibilitychange", onWake);

@@ -116,7 +116,9 @@ function GoalsPage() {
       title: title.trim(),
       description,
       domain,
-      target_days: targetDays,
+      target_days: Number.isFinite(targetDays) && targetDays > 0
+        ? Math.min(3650, Math.max(7, Math.round(targetDays)))
+        : 90,
     });
     setOpen(false);
     setTitle("");

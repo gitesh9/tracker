@@ -48,9 +48,11 @@ export async function getDb(): Promise<PGlite> {
     dbPromise = (async () => {
       const { PGlite: Ctor } = await import("@electric-sql/pglite");
       const db = await Ctor.create("idb://ascend-local");
-      for (const table of LOCAL_TABLES) await db.exec(ddl(table));
+      // One batch: every separate statement also waits for a disk flush, which made
+      // start-up take seconds on phones.
       await db.exec(
-        `create table if not exists sync_state (key text primary key, value text not null);`,
+        LOCAL_TABLES.map(ddl).join("\n") +
+          `\ncreate table if not exists sync_state (key text primary key, value text not null);`,
       );
       return db;
     })().catch((err) => {
@@ -59,6 +61,22 @@ export async function getDb(): Promise<PGlite> {
     });
   }
   return dbPromise;
+}
+
+/** Reads several whole tables in one round trip (one disk flush instead of one per table). */
+export async function readTables(
+  tables: readonly LocalTable[],
+): Promise<Map<LocalTable, { id: string; data: Row }[]>> {
+  const db = await getDb();
+  const out = new Map<LocalTable, { id: string; data: Row }[]>();
+  if (tables.length === 0) return out;
+  const results = await db.exec(
+    tables
+      .map((t) => `select id, data from ${t} where deleted = false order by updated_at desc;`)
+      .join("\n"),
+  );
+  tables.forEach((t, i) => out.set(t, (results[i]?.rows ?? []) as { id: string; data: Row }[]));
+  return out;
 }
 
 /** Raw SQL escape hatch for reports, joins and aggregates. */
@@ -169,8 +187,12 @@ class Builder<T> implements PromiseLike<Result<T>> {
 
       if (this.action === "insert" || this.action === "upsert") {
         const rows = Array.isArray(this.payload) ? this.payload : [this.payload ?? {}];
+        // Read back only the row just written — reading the whole table after every
+        // single save made saves slow enough to be lost on a quick reload.
+        const readBackOne = rows.length === 1 && this.filters.length === 0;
         for (const row of rows) {
           const id = String(row["id"] ?? crypto.randomUUID());
+          if (readBackOne) this.filters.push({ column: "id", value: id });
           const data = { ...row, id, updated_at: row["updated_at"] ?? new Date().toISOString() };
           await db.query(
             `insert into ${t} (id, data, updated_at, deleted) values ($1, $2::jsonb, now(), false)

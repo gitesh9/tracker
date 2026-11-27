@@ -21,8 +21,8 @@ export const Route = createFileRoute("/")({
     meta: [
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:image", content: "https://stellar-mind-journal.lovable.app/og-image.jpg" },
-      { name: "twitter:image", content: "https://stellar-mind-journal.lovable.app/og-image.jpg" },
+      { property: "og:image", content: "https://tracker-1524.ai.studio/og-image.jpg" },
+      { name: "twitter:image", content: "https://tracker-1524.ai.studio/og-image.jpg" },
       { title: "Ascend — Daily Personal Growth Tracker" },
       {
         name: "description",

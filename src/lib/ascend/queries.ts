@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { localDb as db } from "@/lib/db/pglite";
 import { getLocalUser } from "./identity";
+import {
+  clearPendingCreate,
+  clearPendingEdit,
+  notePendingCreate,
+  notePendingEdit,
+} from "./pending-creates";
 import type {
   Achievement,
   DeferralLog,
@@ -18,7 +24,7 @@ import { todayISO } from "./cadence";
 import { enqueue, hasPending, isOffline, type NewOp, type QueueTable } from "./offline";
 import * as squadsRemote from "./squads-remote";
 import { localDB } from "./local-store";
-import { persistTaskWrite } from "./task-writes";
+import { queueTaskPatch } from "./task-writes";
 
 export const qk = {
   profile: ["profile"] as const,
@@ -285,9 +291,11 @@ export function useCreateTask() {
       const localRow = localDB.saveTask({ ...taskWithId, user_id: user.id });
       const { id: _localId, ...rowWithoutId } = localRow;
       const row = { ...rowWithoutId, id: taskId, user_id: user.id };
+      notePendingCreate("tasks", row);
       const data = await runRemote({ kind: "upsert", table: "tasks", rowId: taskId, row }, () =>
         db.from("tasks").upsert(row, { onConflict: "id" }).select().single(),
       );
+      if (data) clearPendingCreate(taskId);
       return localDB.saveTask(data ?? localRow);
     },
     onMutate: async (input) => {
@@ -359,13 +367,22 @@ export function useCreateTask() {
 export function useUpdateTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: Partial<Task> }) => persistTaskWrite(id, async () => {
-      // Persist patches in click order; never apply an older saved row to the UI.
-      const result = await db.from("tasks").update(patch).eq("id", id);
-      if (result.error) throw new Error(result.error.message);
-      enqueue({ kind: "update", table: "tasks", rowId: id, patch: patch as Record<string, unknown> });
+    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Task> }) => {
+      notePendingEdit("tasks", id, patch as Record<string, unknown>);
+      // Persist in click order, merging taps that arrive while a save is waiting;
+      // never apply an older saved row to the UI.
+      await queueTaskPatch(
+        id,
+        patch as Record<string, unknown>,
+        async (merged) => {
+          const result = await db.from("tasks").update(merged).eq("id", id);
+          if (result.error) throw new Error(result.error.message);
+          enqueue({ kind: "update", table: "tasks", rowId: id, patch: merged });
+        },
+        () => clearPendingEdit(id),
+      );
       return localDB.getTasks().find((task) => task.id === id) ?? null;
-    }),
+    },
     onMutate: ({ id, patch }) => {
       void qc.cancelQueries({ queryKey: qk.tasks });
       localDB.updateTask(id, patch);

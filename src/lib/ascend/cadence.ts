@@ -140,16 +140,21 @@ export function goalVelocity(goal: Goal, subtasks: Subtask[]) {
   const total = subtasks.length;
   const done = subtasks.filter((s) => s.is_completed).length;
   const ratio = total === 0 ? (goal.is_completed ? 1 : 0) : done / total;
-  const started = toISO(new Date(goal.created_at));
+  const createdAt = new Date(goal.created_at ?? "");
+  // Older local/synced rows may not have these fields. Never let one incomplete
+  // record turn every derived project date into NaN-NaN-NaN.
+  const started = Number.isFinite(createdAt.getTime()) ? toISO(createdAt) : todayISO();
+  const targetDays = Number(goal.target_days);
+  const horizon = Number.isFinite(targetDays) && targetDays > 0 ? Math.round(targetDays) : 90;
   const elapsed = Math.max(1, daysBetween(started, todayISO()));
-  const expected = Math.min(1, elapsed / Math.max(1, goal.target_days));
+  const expected = Math.min(1, elapsed / horizon);
   const perDay = done / elapsed;
   const remaining = total - done;
   const projected =
     perDay > 0 && remaining > 0
       ? addDays(todayISO(), Math.ceil(remaining / perDay))
-      : addDays(started, goal.target_days);
-  const baseline = addDays(started, goal.target_days);
+      : addDays(started, horizon);
+  const baseline = addDays(started, horizon);
   return {
     total,
     done,

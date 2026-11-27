@@ -14,7 +14,8 @@ import type {
 } from "./types";
 import { computeStreak, todayISO } from "./cadence";
 import { guessIcon } from "./icons";
-import { insertMissing, localDb as db, sql, type LocalTable } from "@/lib/db/pglite";
+import { replayPendingCreates, takePendingEdits } from "./pending-creates";
+import { insertMissing, localDb as db, readTables, sql, type LocalTable } from "@/lib/db/pglite";
 import { enqueue } from "./offline";
 
 const STORE_KEY_PREFIX = "ascend.local.v2";
@@ -770,19 +771,24 @@ export function hydrateLocalStore(): Promise<void> {
   if (!hydrating) {
     hydrating = (async () => {
       await mirrorLocalDataToDb();
-      for (const [table, key] of TABLE_KEYS) {
+      await replayPendingCreates().catch(() => 0);
+      // Edits whose save hadn't finished when the app closed: apply them again.
+      for (const edit of takePendingEdits()) {
+        if (edit.table !== "tasks") continue;
+        const res = await db.from("tasks").update(edit.patch).eq("id", edit.id);
+        if (!res.error) enqueue({ kind: "update", table: "tasks", rowId: edit.id, patch: edit.patch });
+      }
+      const wanted = TABLE_KEYS.filter(([, key]) => !memoryCache.has(key));
+      const loaded = await readTables([...wanted.map(([t]) => t), "profiles"]);
+      for (const [table, key] of wanted) {
+        // Keys written in memory while the read was running are newer — keep them.
         if (memoryCache.has(key)) continue;
-        const rows = await sql<{ id: string; data: Record<string, unknown> }>(
-          `select id, data from ${table} where deleted = false order by updated_at desc`,
-        );
+        const rows = loaded.get(table) ?? [];
         if (rows.length > 0) memoryCache.set(key, rows.map((r) => ({ ...r.data, id: r.id })));
       }
-      if (!memoryCache.has(KEYS.profile)) {
-        const rows = await sql<{ id: string; data: Record<string, unknown> }>(
-          `select id, data from profiles where deleted = false order by updated_at desc limit 1`,
-        );
-        if (rows[0]) memoryCache.set(KEYS.profile, { ...DEFAULT_PROFILE, ...rows[0].data });
-      }
+      const profile = loaded.get("profiles")?.[0];
+      if (!memoryCache.has(KEYS.profile) && profile)
+        memoryCache.set(KEYS.profile, { ...DEFAULT_PROFILE, ...profile.data });
     })().catch((err) => {
       console.warn("[Ascend] could not load the local database:", err);
     });

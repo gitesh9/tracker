@@ -20,3 +20,7 @@ Keep the branch in a working state. Avoid rewriting published git history.
 - Growth Tree derives browsable completion-based seasons deterministically from date/domain history, renders only the selected season with bounded skill-tree geometry, and keeps full counts outside SVG — no duplicate persistence or growing forest DOM, and lifetime milestones remain uncapped.
 - Background reminders send payload-free Web Push (VAPID, Web Crypto) and the service worker fetches the text from `/api/public/push/pending` — avoids push-message encryption on the edge runtime.
 - `/api/public/push/dispatch` only runs with `CRON_SECRET` and records each send in `ascend_push_sent` — an external scheduler may call it repeatedly without duplicates.
+- Due-task reminders are planned by the pure `planDueReminders` (`src/lib/ascend/due-reminders.ts`) with device-only settings in browser storage — keeps the rule testable and avoids syncing per-device preferences.
+- Browser tests live in `e2e/` (Playwright, see TESTING.md) and import `./fixtures`, which hides the welcome guide and badge pop-ups — otherwise those dialogs block every other test.
+- Newly created rows are journaled in `pending-creates.ts` until the local database confirms them and replayed insert-if-missing at start — the database flushes to disk after the save resolves, so a quick reload lost new tasks.
+- Start-up reads all tables and runs schema setup in single batched `exec` calls — each separate local-database statement waits for a disk flush, which made launch take seconds.

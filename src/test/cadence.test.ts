@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { computeStreak, isCarriedForward, isDueOn, weekProgress } from "@/lib/ascend/cadence";
-import type { Task } from "@/lib/ascend/types";
+import { addDays, computeStreak, goalVelocity, isCarriedForward, isDueOn, todayISO, weekProgress } from "@/lib/ascend/cadence";
+import type { Goal, Task } from "@/lib/ascend/types";
 
 const task = (patch: Partial<Task>) =>
   ({ frequency_type: "daily", completed_dates: [], weekdays: [], due_date: "2026-10-05", is_completed: false, target_days_per_week: 3, ...patch }) as Task;
@@ -33,5 +33,31 @@ describe("repeating schedules", () => {
   it("only one-off tasks carry forward", () => {
     expect(isCarriedForward(task({ frequency_type: "once" }), "2026-10-08")).toBe(true);
     expect(isCarriedForward(task({}), "2026-10-08")).toBe(false);
+  });
+});
+
+describe("goal projections", () => {
+  it("projects a new 90-day goal from its creation date", () => {
+    const goal = {
+      created_at: "2026-11-21T12:00:00Z",
+      target_days: 90,
+      is_completed: false,
+    } as Goal;
+    const result = goalVelocity(goal, []);
+    expect(result.projected).toBe("2027-02-19");
+    expect(result.daysAhead).toBe(0);
+  });
+
+  it("uses a valid 90-day horizon for incomplete legacy goal records", () => {
+    const goal = {
+      created_at: "not-a-date",
+      target_days: Number.NaN,
+      is_completed: false,
+    } as Goal;
+    const result = goalVelocity(goal, []);
+    expect(result.projected).toBe(addDays(todayISO(), 90));
+    expect(result.baseline).toBe(addDays(todayISO(), 90));
+    expect(result.daysAhead).toBe(0);
+    expect(result.projected).not.toContain("NaN");
   });
 });

@@ -65,6 +65,7 @@ export function EditTaskDialog({
   const [priority, setPriority] = useState<string>("medium");
   const [energyLevel, setEnergyLevel] = useState<string>("medium");
   const [dueDate, setDueDate] = useState("");
+  const [remindTime, setRemindTime] = useState("");
   const [definitionOfDone, setDefinitionOfDone] = useState("");
   const [notes, setNotes] = useState("");
   const [goalId, setGoalId] = useState<string | null>(null);
@@ -95,6 +96,9 @@ export function EditTaskDialog({
       setSelectedCategories(cats.length > 0 ? cats : [(task.domain as string) || "focus"]);
       setFrequencyType(task.frequency_type ?? "daily");
       setFrequencyDays(task.frequency_days || 1);
+      setRemindTime(
+        task.scheduled_at && !task.scheduled_at.includes("T") ? task.scheduled_at.slice(0, 5) : "",
+      );
       setTargetDaysPerWeek(task.target_days_per_week ?? 3);
       setWeekdays(task.weekdays ?? []);
       setEstimatedMinutes(task.estimated_minutes ?? 25);
@@ -190,6 +194,7 @@ export function EditTaskDialog({
       goal_id: goalId || null,
       icon_name: iconName,
       linked_task_ids: linkedIds,
+      scheduled_at: remindTime || null,
     });
     onOpenChange(false);
   };
@@ -596,6 +601,19 @@ export function EditTaskDialog({
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
+                className="h-9"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-task-time" className="text-xs font-semibold">
+                Time (optional)
+              </Label>
+              <Input
+                id="edit-task-time"
+                type="time"
+                value={remindTime}
+                onChange={(e) => setRemindTime(e.target.value)}
                 className="h-9"
               />
             </div>

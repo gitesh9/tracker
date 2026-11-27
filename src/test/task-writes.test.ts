@@ -22,3 +22,20 @@ describe("rapid task persistence", () => {
     await expect(next).resolves.toBe("saved");
   });
 });
+describe("rapid taps are merged into fewer saves", () => {
+  it("nine quick toggles save at most twice and end on the last state", async () => {
+    const { queueTaskPatch } = await import("@/lib/ascend/task-writes");
+    const saved: Record<string, unknown>[] = [];
+    let idle = 0;
+    const jobs = Array.from({ length: 9 }, (_, i) =>
+      queueTaskPatch("rapid", { done: i % 2 === 0 }, async (m) => {
+        await new Promise((r) => setTimeout(r, 5));
+        saved.push(m);
+      }, () => idle++),
+    );
+    await Promise.all(jobs);
+    expect(saved.length).toBe(1);
+    expect(saved.at(-1)).toEqual({ done: true });
+    expect(idle).toBe(1);
+  });
+});

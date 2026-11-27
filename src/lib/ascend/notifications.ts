@@ -1,5 +1,6 @@
 import { toast } from "sonner";
-import type { Reminder } from "./types";
+import type { Reminder, Task } from "./types";
+import { loadDueReminderSettings, planDueReminders } from "./due-reminders";
 import { soundscapeEngine } from "./soundscapes";
 
 export function notificationsSupported(): boolean {
@@ -128,5 +129,26 @@ export function runReminderTick(reminders: Reminder[]) {
     void showNotification("Ascend Reminder", reminder.label, {
       tag: `reminder-${reminder.id}`,
     });
+  }
+}
+
+/** Reminds about tasks and habits that are due, using this device's settings. */
+export function runDueReminderTick(tasks: Task[], now = new Date()) {
+  if (typeof window === "undefined" || !tasks?.length) return;
+  const settings = loadDueReminderSettings();
+  const fired = (key: string) => {
+    try {
+      return localStorage.getItem(`ascend:${key}`) !== null;
+    } catch {
+      return false;
+    }
+  };
+  for (const r of planDueReminders(tasks, settings, now, fired)) {
+    try {
+      localStorage.setItem(`ascend:${r.key}`, "1");
+    } catch {
+      // ignore
+    }
+    void showNotification(r.title, r.body, { tag: r.tag });
   }
 }

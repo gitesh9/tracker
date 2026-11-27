@@ -31,6 +31,7 @@ import {
 import { isStandalone, subscribeInstallPrompt, triggerInstallPrompt } from "@/lib/ascend/install";
 import { InstallModal } from "@/components/ascend/InstallModal";
 import { useAccount } from "@/lib/auth/use-account";
+import { DueReminderSettingsCard } from "@/components/ascend/DueReminderSettingsCard";
 import { SyncStatusCard } from "@/components/ascend/SyncStatusCard";
 import { disablePush, enablePush, getPushState, type PushState } from "@/lib/ascend/push";
 
@@ -355,6 +356,8 @@ function SettingsPage() {
           </div>
         </div>
       </section>
+
+      <DueReminderSettingsCard />
 
       <section className="glass-panel flex items-center justify-between gap-4 rounded-2xl p-4">
         <div>
